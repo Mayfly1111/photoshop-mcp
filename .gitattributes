@@ -1,0 +1,4 @@
+# Preserve the exact bytes of the Windows kit on every checkout.
+* -text
+*.png binary
+*.pdf binary

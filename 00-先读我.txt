@@ -1,0 +1,25 @@
+﻿Photoshop MCP 3.0.0  /  Windows  /  28 个工具
+
+已连接的电脑可保留现有安装。仅做备份时无需运行脚本，也不要重复添加同名配置。
+
+首次安装
+1. 完整解压到固定的本地可写目录，先打开《安装与使用手册.pdf》。
+2. 安装 Node.js 并加入 PATH，本包在 Node.js 24 测试。运行 Test-Offline.cmd。
+3. 双击 Make-Config.cmd。将 config\codex.local.toml 中的片段合并到客户端配置。
+   默认位置为 %USERPROFILE%\.codex\config.toml。已有 [mcp_servers.photoshop] 时更新原段，保留其他配置。
+4. 重载客户端。打开 Photoshop，再运行 Test-Connection.cmd。收到应用版本号后即可在客户端调用 photoshop_status。
+5. 请在客户端发送「检查 Photoshop 连接和活动文档，只列出尺寸与图层数量，不修改画面。」
+
+试用示例
+Demo-Sail.cmd    离线生成分层 PSD 与 PNG 预览，不启动 Photoshop。
+程序输出位于 server\renders，随包样张放在 examples 中。
+
+文档与文件
+安装与使用手册.pdf        图文手册，含完整中文工具速查
+docs\安装指南.md          配置步骤、常见问题与卸载
+docs\使用指南.md          可复制指令、参数示例与接口表
+docs\tools.json           服务实际公开的工具参数定义
+config                     配置模板与本机生成的片段
+server                     本地服务、桥接和测试程序
+
+本包不含 Adobe 应用、Node.js、客户端或授权。请保留整个目录结构。

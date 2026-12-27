@@ -1,0 +1,1326 @@
+[
+  {
+    "name": "photoshop_status",
+    "description": "Read Photoshop version, open document count and active document ID.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "photoshop_document",
+    "description": "Read active document dimensions, resolution, active layer ID and nested layers with IDs, kinds and bounds. Layer IDs are scoped to a document.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "photoshop_create",
+    "description": "Create and verify a simple editable text PSD and PNG; close only these test files. Defaults to 1080 by 1440.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 128,
+          "maximum": 4096
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 128,
+          "maximum": 4096
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "photoshop_fonts",
+    "description": "List installed Photoshop font PostScript names. Optional family/name substring filter, 80 per page.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "photoshop_canvas",
+    "description": "Create an editable RGB work canvas and keep it open. Default 1080 by 1440 at 72 dpi.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 8192
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 8192
+        },
+        "dpi": {
+          "type": "integer",
+          "minimum": 36,
+          "maximum": 600
+        },
+        "background": {
+          "type": "string",
+          "pattern": "^(transparent|#?[a-fA-F0-9]{6})$",
+          "description": "Hex RGB or transparent. Default white."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "photoshop_copy",
+    "description": "Make an unsaved editable copy from the active document ID or a local file path. Pass exactly one. Does not save over the source.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "documentId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Active document ID from photoshop_document. Recheck after switching documents."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "Absolute local path to a PSD, PNG, JPEG, or TIFF. No URLs or network shares."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "photoshop_text",
+    "description": "Add point text with x,y,text or change an existing text layer by layerId. Size and leading in px. The y coordinate is the baseline.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "documentId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Active document ID from photoshop_document. Recheck after switching documents."
+        },
+        "layerId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Layer ID from photoshop_document."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "groupId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "Point text. Use newlines for line breaks."
+        },
+        "x": {
+          "type": "number",
+          "minimum": -64000,
+          "maximum": 64000
+        },
+        "y": {
+          "type": "number",
+          "minimum": -64000,
+          "maximum": 64000,
+          "description": "Text baseline in pixels."
+        },
+        "size": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 1200
+        },
+        "font": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Exact Photoshop PostScript font name. Use photoshop_fonts to find installed fonts."
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#?[a-fA-F0-9]{6}$",
+          "description": "RGB hex, e.g. #2674AC"
+        },
+        "align": {
+          "type": "string",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        "tracking": {
+          "type": "integer",
+          "minimum": -1000,
+          "maximum": 10000
+        },
+        "leading": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 3500
+        }
+      },
+      "required": [
+        "documentId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "photoshop_shape",
+    "description": "Draw a filled rectangle or ellipse on a separate pixel layer. Box in pixels from top left.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "documentId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Active document ID from photoshop_document. Recheck after switching documents."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "groupId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "x": {
+          "type": "number",
+          "minimum": -64000,
+          "maximum": 64000
+        },
+        "y": {
+          "type": "number",
+          "minimum": -64000,
+          "maximum": 64000
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32000
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32000
+        },
+        "shape": {
+          "type": "string",
+          "enum": [
+            "rectangle",
+            "ellipse"
+          ]
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#?[a-fA-F0-9]{6}$",
+          "description": "RGB hex, e.g. #2674AC"
+        }
+      },
+      "required": [
+        "documentId",
+        "x",
+        "y",
+        "width",
+        "height",
+        "color"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "photoshop_gradient",
+    "description": "Add a two-color full-canvas pixel gradient, using absolute start and end points.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "documentId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Active document ID from photoshop_document. Recheck after switching documents."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "groupId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "x1": {
+          "type": "number",
+          "minimum": -64000,
+          "maximum": 64000
+        },
+        "y1": {
+          "type": "number",
+          "minimum": -64000,
+          "maximum": 64000
+        },
+        "x2": {
+          "type": "number",
+          "minimum": -64000,
+          "maximum": 64000
+        },
+        "y2": {
+          "type": "number",
+          "minimum": -64000,
+          "maximum": 64000
+        },
+        "from": {
+          "type": "string",
+          "pattern": "^#?[a-fA-F0-9]{6}$",
+          "description": "RGB hex, e.g. #2674AC"
+        },
+        "to": {
+          "type": "string",
+          "pattern": "^#?[a-fA-F0-9]{6}$",
+          "description": "RGB hex, e.g. #2674AC"
+        },
+        "style": {
+          "type": "string",
+          "enum": [
+            "linear",
+            "radial"
+          ]
+        }
+      },
+      "required": [
+        "documentId",
+        "from",
+        "to",
+        "x1",
+        "y1",
+        "x2",
+        "y2"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "photoshop_place",
+    "description": "Embed a local image as a smart object. Contain centers it within the given box; cover fills the box and adds a rectangular mask.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "documentId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Active document ID from photoshop_document. Recheck after switching documents."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "groupId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "Absolute local path to a PSD, PNG, JPEG, or TIFF. No URLs or network shares."
+        },
+        "x": {
+          "type": "number",
+          "minimum": -64000,
+          "maximum": 64000
+        },
+        "y": {
+          "type": "number",
+          "minimum": -64000,
+          "maximum": 64000
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32000
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32000
+        },
+        "fit": {
+          "type": "string",
+          "enum": [
+            "contain",
+            "cover"
+          ]
+        }
+      },
+      "required": [
+        "documentId",
+        "path",
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "photoshop_layer",
+    "description": "Update properties, duplicate a layer or move it before, after or inside another layer. Never deletes a layer.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "documentId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Active document ID from photoshop_document. Recheck after switching documents."
+        },
+        "layerId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Layer ID from photoshop_document."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "blend": {
+          "type": "string",
+          "enum": [
+            "normal",
+            "multiply",
+            "screen",
+            "overlay",
+            "softLight",
+            "darken",
+            "lighten",
+            "difference"
+          ]
+        },
+        "clipped": {
+          "type": "boolean"
+        },
+        "duplicate": {
+          "type": "boolean"
+        },
+        "relativeTo": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "position": {
+          "type": "string",
+          "enum": [
+            "before",
+            "after",
+            "inside"
+          ]
+        }
+      },
+      "required": [
+        "documentId",
+        "layerId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "photoshop_group",
+    "description": "Create a named layer group, optionally move existing layerIds into it in front-to-back order.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "documentId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Active document ID from photoshop_document. Recheck after switching documents."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "layerIds": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "documentId",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "photoshop_transform",
+    "description": "Scale and rotate about the center then move by dx,dy in pixels. Scale is in percent, 100 means unchanged.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "documentId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Active document ID from photoshop_document. Recheck after switching documents."
+        },
+        "layerId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Layer ID from photoshop_document."
+        },
+        "scaleX": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 5000
+        },
+        "scaleY": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 5000
+        },
+        "angle": {
+          "type": "number",
+          "minimum": -360,
+          "maximum": 360
+        },
+        "dx": {
+          "type": "number",
+          "minimum": -64000,
+          "maximum": 64000
+        },
+        "dy": {
+          "type": "number",
+          "minimum": -64000,
+          "maximum": 64000
+        }
+      },
+      "required": [
+        "documentId",
+        "layerId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "photoshop_mask",
+    "description": "Add a reveal or hide layer mask using a rectangle, ellipse or the current selection. Does not replace existing masks. Selection is consumed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "documentId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Active document ID from photoshop_document. Recheck after switching documents."
+        },
+        "layerId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Layer ID from photoshop_document."
+        },
+        "x": {
+          "type": "number",
+          "minimum": -64000,
+          "maximum": 64000
+        },
+        "y": {
+          "type": "number",
+          "minimum": -64000,
+          "maximum": 64000
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32000
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32000
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "rectangle",
+            "ellipse",
+            "selection"
+          ]
+        },
+        "invert": {
+          "type": "boolean"
+        },
+        "feather": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 250
+        }
+      },
+      "required": [
+        "documentId",
+        "layerId",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "photoshop_adjust",
+    "description": "On a duplicate of a pixel layer, apply brightness/contrast and/or desaturate and/or Gaussian blur. The original is preserved.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "documentId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Active document ID from photoshop_document. Recheck after switching documents."
+        },
+        "layerId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Layer ID from photoshop_document."
+        },
+        "brightness": {
+          "type": "integer",
+          "minimum": -100,
+          "maximum": 100
+        },
+        "contrast": {
+          "type": "integer",
+          "minimum": -100,
+          "maximum": 100
+        },
+        "desaturate": {
+          "type": "boolean"
+        },
+        "blur": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 250
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        }
+      },
+      "required": [
+        "documentId",
+        "layerId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "photoshop_style",
+    "description": "Add an editable outside stroke or drop shadow to a layer. Existing other style types are preserved.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "documentId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Active document ID from photoshop_document. Recheck after switching documents."
+        },
+        "layerId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Layer ID from photoshop_document."
+        },
+        "effect": {
+          "type": "string",
+          "enum": [
+            "stroke",
+            "shadow"
+          ]
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#?[a-fA-F0-9]{6}$",
+          "description": "RGB hex, e.g. #2674AC"
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "size": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 250
+        },
+        "distance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "angle": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        }
+      },
+      "required": [
+        "documentId",
+        "layerId",
+        "effect"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "photoshop_preview",
+    "description": "Render a scaled PNG from a temporary copy and return an inline MCP image plus its path. Does not change the source.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "documentId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Active document ID from photoshop_document. Recheck after switching documents."
+        },
+        "maxSide": {
+          "type": "integer",
+          "minimum": 128,
+          "maximum": 1600
+        }
+      },
+      "required": [
+        "documentId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "photoshop_export",
+    "description": "Save new uniquely named PSD, PNG and/or JPEG copies. Defaults to PSD + PNG. No user file is overwritten.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "documentId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Active document ID from photoshop_document. Recheck after switching documents."
+        },
+        "formats": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "psd",
+              "png",
+              "jpg"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 3,
+          "uniqueItems": true
+        },
+        "quality": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 12
+        }
+      },
+      "required": [
+        "documentId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "photoshop_undo",
+    "description": "Undo one immediately preceding named Photoshop MCP edit only. Refuses if another history step was made.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "documentId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Active document ID from photoshop_document. Recheck after switching documents."
+        }
+      },
+      "required": [
+        "documentId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "photoshop_compose",
+    "description": "Build an editable RGB design from ordered items, back to front, on a NEW canvas. Each item is text, shape, gradient or place. Saves layered PSD and PNG by default, returns a preview and keeps document open.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 8192
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 8192
+        },
+        "dpi": {
+          "type": "integer",
+          "minimum": 36,
+          "maximum": 600
+        },
+        "background": {
+          "type": "string",
+          "pattern": "^(transparent|#?[a-fA-F0-9]{6})$",
+          "description": "Hex RGB or transparent. Default white."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "text"
+                    ]
+                  },
+                  "group": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "Consecutive items with the same group label are kept together."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "opacity": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000,
+                    "description": "Point text. Use newlines for line breaks."
+                  },
+                  "x": {
+                    "type": "number",
+                    "minimum": -64000,
+                    "maximum": 64000
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": -64000,
+                    "maximum": 64000,
+                    "description": "Text baseline in pixels."
+                  },
+                  "size": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 1200
+                  },
+                  "font": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160,
+                    "description": "Exact Photoshop PostScript font name. Use photoshop_fonts to find installed fonts."
+                  },
+                  "color": {
+                    "type": "string",
+                    "pattern": "^#?[a-fA-F0-9]{6}$",
+                    "description": "RGB hex, e.g. #2674AC"
+                  },
+                  "align": {
+                    "type": "string",
+                    "enum": [
+                      "left",
+                      "center",
+                      "right"
+                    ]
+                  },
+                  "tracking": {
+                    "type": "integer",
+                    "minimum": -1000,
+                    "maximum": 10000
+                  },
+                  "leading": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 3500
+                  }
+                },
+                "required": [
+                  "kind",
+                  "text",
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "shape"
+                    ]
+                  },
+                  "group": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "Consecutive items with the same group label are kept together."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "opacity": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "x": {
+                    "type": "number",
+                    "minimum": -64000,
+                    "maximum": 64000
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": -64000,
+                    "maximum": 64000
+                  },
+                  "width": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 32000
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 32000
+                  },
+                  "shape": {
+                    "type": "string",
+                    "enum": [
+                      "rectangle",
+                      "ellipse"
+                    ]
+                  },
+                  "color": {
+                    "type": "string",
+                    "pattern": "^#?[a-fA-F0-9]{6}$",
+                    "description": "RGB hex, e.g. #2674AC"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "x",
+                  "y",
+                  "width",
+                  "height",
+                  "color"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "gradient"
+                    ]
+                  },
+                  "group": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "Consecutive items with the same group label are kept together."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "opacity": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "x1": {
+                    "type": "number",
+                    "minimum": -64000,
+                    "maximum": 64000
+                  },
+                  "y1": {
+                    "type": "number",
+                    "minimum": -64000,
+                    "maximum": 64000
+                  },
+                  "x2": {
+                    "type": "number",
+                    "minimum": -64000,
+                    "maximum": 64000
+                  },
+                  "y2": {
+                    "type": "number",
+                    "minimum": -64000,
+                    "maximum": 64000
+                  },
+                  "from": {
+                    "type": "string",
+                    "pattern": "^#?[a-fA-F0-9]{6}$",
+                    "description": "RGB hex, e.g. #2674AC"
+                  },
+                  "to": {
+                    "type": "string",
+                    "pattern": "^#?[a-fA-F0-9]{6}$",
+                    "description": "RGB hex, e.g. #2674AC"
+                  },
+                  "style": {
+                    "type": "string",
+                    "enum": [
+                      "linear",
+                      "radial"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "from",
+                  "to",
+                  "x1",
+                  "y1",
+                  "x2",
+                  "y2"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "place"
+                    ]
+                  },
+                  "group": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "Consecutive items with the same group label are kept together."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "opacity": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024,
+                    "description": "Absolute local path to a PSD, PNG, JPEG, or TIFF. No URLs or network shares."
+                  },
+                  "x": {
+                    "type": "number",
+                    "minimum": -64000,
+                    "maximum": 64000
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": -64000,
+                    "maximum": 64000
+                  },
+                  "width": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 32000
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 32000
+                  },
+                  "fit": {
+                    "type": "string",
+                    "enum": [
+                      "contain",
+                      "cover"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "path",
+                  "x",
+                  "y",
+                  "width",
+                  "height"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 80
+        },
+        "save": {
+          "type": "boolean"
+        },
+        "maxSide": {
+          "type": "integer",
+          "minimum": 128,
+          "maximum": 1600
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  }
+]

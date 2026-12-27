@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "photoshop": {
+      "command": "C:\\Program Files\\nodejs\\node.exe",
+      "args": [
+        "D:\\MCP\\Photoshop-MCP-3.0.0\\server\\photoshop.cjs"
+      ]
+    }
+  }
+}

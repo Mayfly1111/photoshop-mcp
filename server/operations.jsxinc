@@ -1,0 +1,676 @@
+// ExtendScript (ES3). Runs inside Photoshop only. Data is supplied by the validated MCP adapter.
+(function(job) {
+    var op=job.key, a=job.args, base=job.base, doc, oldDialogs=app.displayDialogs;
+    var oldUnits=app.preferences.rulerUnits, oldDoc=null;
+    var c=charIDToTypeID, s=stringIDToTypeID;
+    function defined(v){return typeof v!=="undefined" && v!==null;}
+    function value(v,def){return defined(v)?v:def;}
+    function px(x){return UnitValue(x,"px");}
+    function pt(x,d){return UnitValue(72*x/d.resolution,"pt");}
+    function round(n){return Math.round(n*100)/100;}
+    function num(u){return round(u.as("px"));}
+    function quote(str){
+        return '"'+String(str).replace(/[\x00-\x1f"\\\x7f-\uffff]/g,function(ch){
+            return "\\u"+("0000"+ch.charCodeAt(0).toString(16)).slice(-4);
+        })+'"';
+    }
+    function json(v){
+        if(!defined(v))return "null";
+        if(typeof v==="string")return quote(v);
+        if(typeof v==="boolean")return String(v);
+        if(typeof v==="number")return isFinite(v)?String(v):"null";
+        var parts=[],i;
+        if(v instanceof Array){
+            for(i=0;i<v.length;i++)parts.push(json(v[i]));
+            return "["+parts.join(",")+"]";
+        }
+        for(i in v)if(v.hasOwnProperty(i))parts.push(quote(i)+":"+json(v[i]));
+        return "{"+parts.join(",")+"}";
+    }
+    function fail(msg){throw new Error(msg);}
+    function active(){
+        if(!app.documents.length)fail("No open document. Use photoshop_canvas or photoshop_copy first.");
+        var d=app.activeDocument;
+        if(defined(a.documentId)&&d.id!==a.documentId)fail("Document changed. Run photoshop_document and use its current ID.");
+        return d;
+    }
+    function color(hex){
+        var col=new SolidColor();
+        col.rgb.hexValue=hex.replace(/^#/,"");
+        return col;
+    }
+    function rgb(hex){
+        var h=hex.replace(/^#/,""), desc=new ActionDescriptor();
+        desc.putDouble(c("Rd  "),parseInt(h.substr(0,2),16));
+        desc.putDouble(c("Grn "),parseInt(h.substr(2,2),16));
+        desc.putDouble(c("Bl  "),parseInt(h.substr(4,2),16));
+        return desc;
+    }
+    function bounds(l){
+        var b=l.bounds;
+        return [num(b[0]),num(b[1]),num(b[2]),num(b[3])];
+    }
+    function isGroup(l){return l.typename==="LayerSet";}
+    function layerInfo(l,parent){
+        var info={layerId:l.id,name:l.name,kind:isGroup(l)?"group":String(l.kind).replace(/^LayerKind\./,"").toLowerCase(),visible:l.visible};
+        if(parent)info.parentId=parent;
+        try{info.opacity=round(l.opacity);}catch(ignore1){}
+        try{info.bounds=bounds(l);}catch(ignore2){}
+        if(!isGroup(l)&&l.kind===LayerKind.TEXT){
+            try{
+                var t=l.textItem;
+                info.text=t.contents.substr(0,500);
+                info.font=t.font;
+                info.sizePt=round(t.size.as("pt"));
+                info.color="#"+t.color.rgb.hexValue;
+            }catch(ignore3){}
+        }
+        return info;
+    }
+    function docInfo(d){
+        var o={documentId:d.id,name:d.name,width:num(d.width),height:num(d.height),dpi:round(d.resolution)};
+        try{o.activeLayerId=d.activeLayer.id;}catch(ignore){}
+        return o;
+    }
+    function inspect(d){
+        var o=docInfo(d), offset=value(a.offset,0), limit=value(a.limit,100), index=0, items=[];
+        function walk(container,parent){
+            var ls=container.layers,i,l;
+            for(i=0;i<ls.length;i++){
+                l=ls[i];
+                if(index>=offset && items.length<limit)items.push(layerInfo(l,parent));
+                index++;
+                if(isGroup(l))walk(l,l.id);
+            }
+        }
+        walk(d,0);
+        o.layerCount=index;o.layers=items;
+        if(index>offset+items.length)o.nextOffset=offset+items.length;
+        return o;
+    }
+    function fonts(){
+        var query=(a.query||"").toLowerCase(),offset=value(a.offset,0),limit=value(a.limit,80);
+        var items=[],i,n=0,f,all=app.fonts;
+        for(i=0;i<all.length;i++){
+            f=all[i];
+            if(query&&String(f.name+" "+f.family+" "+f.postScriptName).toLowerCase().indexOf(query)===-1)continue;
+            if(n>=offset&&items.length<limit)items.push({font:f.postScriptName,name:f.name});
+            n++;
+        }
+        return {total:n,fonts:items,nextOffset:n>offset+items.length?offset+items.length:null};
+    }
+    function locate(id){
+        function scan(container){
+            var ls=container.layers,i,l,match;
+            for(i=0;i<ls.length;i++){
+                l=ls[i];if(l.id===id)return l;
+                if(isGroup(l)){match=scan(l);if(match)return match;}
+            }
+            return null;
+        }
+        var result=scan(doc);
+        if(!result)fail("Layer ID "+id+" no longer exists in this document.");
+        return result;
+    }
+    function activate(l){doc.activeLayer=l;return l;}
+    function parentFor(item){
+        if(!item.groupId)return doc;
+        var g=locate(item.groupId);
+        if(!isGroup(g))fail("groupId must identify a layer group.");
+        return g;
+    }
+    function nameLayer(l,item,def){
+        if(item.name||def)l.name=item.name||def;
+        if(defined(item.opacity))l.opacity=item.opacity;
+        return l;
+    }
+    function selectionExists(){
+        try{var b=doc.selection.bounds;return b.length===4;}catch(e){return false;}
+    }
+    function canvas(item){
+        var d=app.documents.add(px(item.width||1080),px(item.height||1440),item.dpi||72,item.name||"Design",NewDocumentMode.RGB,DocumentFill.TRANSPARENT);
+        var l=d.activeLayer;
+        if(item.background==="transparent")l.name="Empty";
+        else{
+            l.name="Background";
+            d.selection.selectAll();
+            d.selection.fill(color(item.background||"FFFFFF"));
+            d.selection.deselect();
+        }
+        return d;
+    }
+    function duplicate(){
+        var src,copy,opened=false,i,p,initial=oldDoc;
+        if(a.path){
+            p=new File(a.path);if(!p.exists)fail("File not found.");
+            for(i=0;i<app.documents.length;i++){
+                try{if(app.documents[i].fullName.fsName.toLowerCase()===p.fsName.toLowerCase()){src=app.documents[i];break;}}catch(ignore){}
+            }
+            if(!src){
+                var ids={};
+                for(i=0;i<app.documents.length;i++)ids[app.documents[i].id]=true;
+                src=app.open(p);opened=!ids[src.id];
+            }
+        }else src=active();
+        try{
+            app.activeDocument=src;
+            copy=src.duplicate(a.name||"Design copy",false);
+        }finally{
+            if(opened)src.close(SaveOptions.DONOTSAVECHANGES);
+            if(copy)app.activeDocument=copy;
+            else if(initial)app.activeDocument=initial;
+        }
+        return docInfo(copy);
+    }
+    function setFont(t,font){
+        var f,i;
+        for(i=0;i<app.fonts.length;i++){
+            f=app.fonts[i];
+            if(f.postScriptName===font){t.font=font;return;}
+        }
+        fail("No such PostScript font. Check photoshop_fonts: "+font);
+    }
+    function textLayer(item){
+        var l,t,pos,existing=!!item.layerId;
+        if(existing){
+            l=activate(locate(item.layerId));
+            if(isGroup(l)||l.kind!==LayerKind.TEXT)fail("Target is not an editable text layer.");
+        }else{
+            l=parentFor(item).artLayers.add();
+            l.kind=LayerKind.TEXT;
+        }
+        t=l.textItem;
+        if(item.text)t.contents=item.text;
+        if(item.font)setFont(t,item.font);
+        if(item.size||!existing)t.size=pt(item.size||60,doc);
+        if(item.color||!existing)t.color=color(item.color||"171C27");
+        if(defined(item.tracking))t.tracking=item.tracking;
+        if(item.leading){t.useAutoLeading=false;t.leading=pt(item.leading,doc);}
+        if(item.align||!existing)t.justification=item.align==="right"?Justification.RIGHT:(item.align==="center"?Justification.CENTER:Justification.LEFT);
+        if(defined(item.x)&&defined(item.y))t.position=[px(item.x),px(item.y)];
+        else if(defined(item.x)||defined(item.y)){
+            pos=t.position;t.position=[defined(item.x)?px(item.x):pos[0],defined(item.y)?px(item.y):pos[1]];
+        }
+        return nameLayer(l,item,existing?null:item.text.substr(0,40).replace(/\r/g," "));
+    }
+    function region(item,kind){
+        var x=item.x,y=item.y,w=item.width,h=item.height;
+        if(kind!=="ellipse"){
+            doc.selection.select([[x,y],[x+w,y],[x+w,y+h],[x,y+h]],SelectionType.REPLACE,0,false);
+        }else{
+            var ref=new ActionReference(),d=new ActionDescriptor(),b=new ActionDescriptor();
+            ref.putProperty(c("Chnl"),c("fsel"));d.putReference(c("null"),ref);
+            b.putUnitDouble(c("Top "),c("#Pxl"),y);b.putUnitDouble(c("Left"),c("#Pxl"),x);
+            b.putUnitDouble(c("Btom"),c("#Pxl"),y+h);b.putUnitDouble(c("Rght"),c("#Pxl"),x+w);
+            d.putObject(c("T   "),c("Elps"),b);d.putBoolean(c("AntA"),true);
+            executeAction(c("setd"),d,DialogModes.NO);
+        }
+    }
+    function shapeLayer(item){
+        var l=parentFor(item).artLayers.add();
+        region(item,item.shape);
+        doc.selection.fill(color(item.color));
+        doc.selection.deselect();
+        return nameLayer(l,item,item.shape==="ellipse"?"Ellipse":"Rectangle");
+    }
+    function point(x,y){
+        var p=new ActionDescriptor();
+        p.putUnitDouble(c("Hrzn"),c("#Pxl"),x);p.putUnitDouble(c("Vrtc"),c("#Pxl"),y);
+        return p;
+    }
+    function gradientLayer(item){
+        var l=parentFor(item).artLayers.add();
+        var d=new ActionDescriptor(),grad=new ActionDescriptor(),colors=new ActionList(),trans=new ActionList(),i,stop,opacity;
+        d.putObject(c("From"),c("Pnt "),point(item.x1,item.y1));
+        d.putObject(c("T   "),c("Pnt "),point(item.x2,item.y2));
+        d.putEnumerated(c("Type"),c("GrdT"),c(item.style==="radial"?"Rdl ":"Lnr "));
+        d.putBoolean(c("Dthr"),true);d.putBoolean(c("UsMs"),true);d.putBoolean(c("Rvrs"),false);
+        d.putEnumerated(c("Md  "),c("BlnM"),c("Nrml"));
+        grad.putString(c("Nm  "),"Design gradient");
+        grad.putEnumerated(c("GrdF"),c("GrdF"),c("CstS"));grad.putDouble(c("Intr"),4096);
+        for(i=0;i<2;i++){
+            stop=new ActionDescriptor();stop.putInteger(c("Lctn"),4096*i);stop.putInteger(c("Mdpn"),50);
+            stop.putObject(c("Clr "),c("RGBC"),rgb(i?item.to:item.from));
+            stop.putEnumerated(c("Type"),c("Clry"),c("UsrS"));colors.putObject(c("Clrt"),stop);
+            opacity=new ActionDescriptor();opacity.putInteger(c("Lctn"),4096*i);opacity.putInteger(c("Mdpn"),50);
+            opacity.putUnitDouble(c("Opct"),c("#Prc"),100);trans.putObject(c("TrnS"),opacity);
+        }
+        grad.putList(c("Clrs"),colors);grad.putList(c("Trns"),trans);
+        d.putObject(c("Grad"),c("Grdn"),grad);
+        executeAction(c("Grdn"),d,DialogModes.NO);
+        return nameLayer(l,item,"Gradient");
+    }
+    function makeMask(item){
+        if(item.source!=="selection")region(item,item.source);
+        if(!selectionExists())fail("An active nonempty selection is required.");
+        if(item.feather)doc.selection.feather(px(item.feather));
+        var d=new ActionDescriptor(),ref=new ActionReference();
+        d.putClass(c("Nw  "),c("Chnl"));
+        ref.putEnumerated(c("Chnl"),c("Chnl"),c("Msk "));
+        d.putReference(c("At  "),ref);
+        d.putEnumerated(c("Usng"),c("UsrM"),c(item.invert?"HdSl":"RvlS"));
+        executeAction(c("Mk  "),d,DialogModes.NO);
+        doc.selection.deselect();
+        doc.activeChannels=doc.componentChannels;
+    }
+    function placeLayer(item){
+        var targetParent=parentFor(item),f=new File(item.path);
+        if(!f.exists)fail("Image not found.");
+        var d=new ActionDescriptor(),l,b,w,h,scale;
+        d.putPath(c("null"),f);d.putEnumerated(c("FTcs"),c("QCSt"),c("Qcsa"));
+        d.putObject(c("Ofst"),c("Ofst"),point(0,0));
+        executeAction(c("Plc "),d,DialogModes.NO);
+        l=doc.activeLayer;
+        if(l.kind!==LayerKind.SMARTOBJECT)fail("Photoshop did not place the image as a smart object.");
+        if(item.groupId&&l.parent.id!==targetParent.id)l.move(targetParent,ElementPlacement.INSIDE);
+        if(!item.groupId&&l.parent.typename!=="Document")l.move(doc.layers[0],ElementPlacement.PLACEBEFORE);
+        b=bounds(l);w=b[2]-b[0];h=b[3]-b[1];
+        if(!w||!h)fail("Placed image has no visible extent.");
+        scale=100*(item.fit==="cover"?Math.max(item.width/w,item.height/h):Math.min(item.width/w,item.height/h));
+        if(Math.abs(scale-100)>0.001)l.resize(scale,scale,AnchorPosition.MIDDLECENTER);
+        b=bounds(l);
+        l.translate(px(item.x+(item.width-b[2]-b[0])/2),px(item.y+(item.height-b[3]-b[1])/2));
+        if(item.fit==="cover"){activate(l);makeMask({source:"rectangle",x:item.x,y:item.y,width:item.width,height:item.height});}
+        return nameLayer(l,item,null);
+    }
+    function updateLayer(){
+        var l=activate(locate(a.layerId)),dest;
+        if(a.duplicate)l=activate(l.duplicate());
+        if(a.relativeTo){
+            dest=locate(a.relativeTo);
+            if(a.position==="inside"&&!isGroup(dest))fail("Destination must be a group.");
+            l.move(dest,a.position==="inside"?ElementPlacement.INSIDE:(a.position==="before"?ElementPlacement.PLACEBEFORE:ElementPlacement.PLACEAFTER));
+        }
+        if(a.blend){
+            var modes={normal:BlendMode.NORMAL,multiply:BlendMode.MULTIPLY,screen:BlendMode.SCREEN,overlay:BlendMode.OVERLAY,softLight:BlendMode.SOFTLIGHT,darken:BlendMode.DARKEN,lighten:BlendMode.LIGHTEN,difference:BlendMode.DIFFERENCE};
+            l.blendMode=modes[a.blend];
+        }
+        if(defined(a.clipped)){if(isGroup(l))fail("Only art layers support this clipping command.");l.grouped=a.clipped;}
+        nameLayer(l,a,null);
+        if(defined(a.visible))l.visible=a.visible;
+        return l;
+    }
+    function groupLayers(){
+        var set=doc.layerSets.add(),i,ls=a.layerIds||[],l;
+        nameLayer(set,a,null);
+        for(i=ls.length-1;i>=0;i--){
+            l=locate(ls[i]);
+            if(l.id===set.id)fail("Cannot nest a group inside itself.");
+            if(!isGroup(l)&&l.isBackgroundLayer)fail("Cannot move a locked background.");
+            if(!set.layers.length)l.move(set,ElementPlacement.INSIDE);
+            else l.move(set.layers[0],ElementPlacement.PLACEBEFORE);
+        }
+        return set;
+    }
+    function transform(){
+        var l=activate(locate(a.layerId));
+        if(a.scaleX||a.scaleY)l.resize(a.scaleX||100,a.scaleY||a.scaleX||100,AnchorPosition.MIDDLECENTER);
+        if(a.angle)l.rotate(a.angle,AnchorPosition.MIDDLECENTER);
+        if(a.dx||a.dy)l.translate(px(a.dx||0),px(a.dy||0));
+        return l;
+    }
+    function adjust(){
+        var source=locate(a.layerId);
+        if(isGroup(source)||source.kind!==LayerKind.NORMAL)fail("Select a regular pixel layer, not a group, text, or smart object.");
+        var copy=activate(source.duplicate());copy.name=a.name||source.name+" - Adjusted";
+        if(a.brightness||a.contrast)copy.adjustBrightnessContrast(a.brightness||0,a.contrast||0);
+        if(a.desaturate)copy.desaturate();
+        if(a.blur)copy.applyGaussianBlur(a.blur);
+        return copy;
+    }
+    function effect(){
+        var l=activate(locate(a.layerId)),q=new ActionReference(),fx,layerData;
+        q.putIdentifier(c("Lyr "),l.id);
+        layerData=executeActionGet(q);
+        fx=layerData.hasKey(c("Lefx"))?layerData.getObjectValue(c("Lefx")):new ActionDescriptor();
+        var settings=new ActionDescriptor(),shadow=a.effect==="shadow";
+        // PS 28 can return disabled list entries even if only an unrelated effect is active.
+        // Collapse just the requested kind if it contains at most one enabled instance.
+        var multi=s(shadow?"dropShadowMulti":"frameFXMulti"),single=c(shadow?"DrSh":"FrFX");
+        var list,entry,i,enabled=0;
+        if(fx.hasKey(multi)){
+            list=fx.getList(multi);
+            for(i=0;i<list.count;i++){
+                entry=list.getObjectValue(i);
+                if(!entry.hasKey(c("enab"))||entry.getBoolean(c("enab")))enabled++;
+            }
+            if(enabled>1)fail("Multiple enabled effects of the same kind. Preserving them.");
+            fx.erase(multi);
+        }
+        if(fx.hasKey(single))fx.erase(single);
+        settings.putBoolean(c("enab"),true);
+        settings.putEnumerated(c("Md  "),c("BlnM"),c(shadow?"Mltp":"Nrml"));
+        settings.putUnitDouble(c("Opct"),c("#Prc"),value(a.opacity,shadow?40:100));
+        settings.putObject(c("Clr "),c("RGBC"),rgb(a.color||"000000"));
+        if(shadow){
+            settings.putBoolean(c("uglg"),false);
+            settings.putUnitDouble(c("lagl"),c("#Ang"),value(a.angle,120));
+            settings.putUnitDouble(c("Dstn"),c("#Pxl"),value(a.distance,12));
+            settings.putUnitDouble(c("Ckmt"),c("#Pxl"),0);
+            settings.putUnitDouble(c("blur"),c("#Pxl"),value(a.size,15));
+            settings.putUnitDouble(c("Nose"),c("#Prc"),0);
+            fx.putObject(c("DrSh"),c("DrSh"),settings);
+        }else{
+            settings.putEnumerated(c("Styl"),c("FStl"),c("OutF"));
+            settings.putEnumerated(c("PntT"),c("FrFl"),c("SClr"));
+            settings.putUnitDouble(c("Sz  "),c("#Pxl"),value(a.size,3));
+            fx.putObject(c("FrFX"),c("FrFX"),settings);
+        }
+        var d=new ActionDescriptor(),ref=new ActionReference();
+        ref.putProperty(c("Prpr"),c("Lefx"));ref.putIdentifier(c("Lyr "),l.id);
+        d.putReference(c("null"),ref);d.putObject(c("T   "),c("Lefx"),fx);
+        executeAction(c("setd"),d,DialogModes.NO);
+        return l;
+    }
+    function itemLayer(k,item){
+        if(k==="text")return textLayer(item);
+        if(k==="place")return placeLayer(item);
+        if(k==="shape")return shapeLayer(item);
+        if(k==="gradient")return gradientLayer(item);
+        fail("Unsupported element.");
+    }
+    function findPath(name){
+        var i,p,match=null;
+        for(i=0;i<doc.pathItems.length;i++){
+            p=doc.pathItems[i];
+            if(p.name===name){
+                if(match)fail("Ambiguous path name. Give the path a unique name in Photoshop.");
+                match=p;
+            }
+        }
+        return match;
+    }
+    function pathCoord(v){
+        var n=v&&v.as?v.as("px"):Number(v);
+        if(!isFinite(n))fail("Could not read the path coordinates.");
+        return Math.round(n*10000)/10000;
+    }
+    function pair(pt){return [pathCoord(pt[0]),pathCoord(pt[1])];}
+    function shapeOp(name){
+        if(name==="subtract")return ShapeOperation.SHAPESUBTRACT;
+        if(name==="intersect")return ShapeOperation.SHAPEINTERSECT;
+        if(name==="xor")return ShapeOperation.SHAPEXOR;
+        return ShapeOperation.SHAPEADD;
+    }
+    function opName(opValue){
+        if(opValue===ShapeOperation.SHAPESUBTRACT)return "subtract";
+        if(opValue===ShapeOperation.SHAPEINTERSECT)return "intersect";
+        if(opValue===ShapeOperation.SHAPEXOR)return "xor";
+        return "add";
+    }
+    function pathDetail(p,full){
+        var info={name:p.name,kind:String(p.kind),subpaths:[],anchorCount:0},i,j,part,out,pt;
+        for(i=0;i<p.subPathItems.length;i++){
+            part=p.subPathItems[i];
+            info.anchorCount+=part.pathPoints.length;
+            out={closed:part.closed,count:part.pathPoints.length,operation:opName(part.operation)};
+            if(full){
+                if(info.anchorCount>4096)fail("Path has over 4096 anchors. Split it into shorter paths first.");
+                out.knots=[];
+                for(j=0;j<part.pathPoints.length;j++){
+                    pt=part.pathPoints[j];
+                    out.knots.push({anchor:pair(pt.anchor),left:pair(pt.leftDirection),right:pair(pt.rightDirection),smooth:pt.kind===PointKind.SMOOTHPOINT});
+                }
+            }
+            info.subpaths.push(out);
+        }
+        return info;
+    }
+    function pathList(){
+        var out=docInfo(doc),p,i,start=a.offset||0,end=Math.min(start+(a.limit||50),doc.pathItems.length);
+        if(a.pathName){
+            p=findPath(a.pathName);
+            if(!p)fail("No path with that name.");
+            out.path=pathDetail(p,true);
+        }else{
+            out.paths=[];out.pathCount=doc.pathItems.length;
+            for(i=start;i<end;i++)out.paths.push(pathDetail(doc.pathItems[i],false));
+            if(end<out.pathCount)out.nextOffset=end;
+        }
+        return out;
+    }
+    function addPath(){
+        if(findPath(a.name))fail("Path name in use. Pick a new name to preserve existing curves.");
+        var subs=[],i,j,source,sub,raw,k,p,points;
+        for(i=0;i<a.subpaths.length;i++){
+            source=a.subpaths[i];sub=new SubPathInfo();
+            sub.closed=!!source.closed;
+            sub.operation=shapeOp(source.operation);
+            points=[];
+            for(j=0;j<source.knots.length;j++){
+                raw=source.knots[j];k=new PathPointInfo();
+                k.kind=raw.smooth?PointKind.SMOOTHPOINT:PointKind.CORNERPOINT;
+                k.anchor=raw.anchor;
+                k.leftDirection=raw.left||raw.anchor;k.rightDirection=raw.right||raw.anchor;
+                points.push(k);
+            }
+            sub.entireSubPath=points;subs.push(sub);
+        }
+        p=doc.pathItems.add(a.name,subs);
+        if(!p||p.subPathItems.length!==subs.length)fail("Photoshop could not save the complete path.");
+        p.deselect();
+        return {path:pathDetail(p,false)};
+    }
+    function drawPath(){
+        var p=findPath(a.pathName),l,i,oldColor,oldTool;
+        if(!p)fail("No path with that name.");
+        if(a.action==="selectPath"){p.select();return {path:pathDetail(p,false)};}
+        if(!p.subPathItems.length)fail("Empty path.");
+        if(a.action!=="brush"&&a.action!=="pencil"){
+            for(i=0;i<p.subPathItems.length;i++)if(!p.subPathItems[i].closed)fail("Close your path before making a fill, selection or mask.");
+        }
+        if(a.action==="selection"){
+            p.makeSelection(a.feather||0,true,SelectionType.REPLACE);
+            if(!selectionExists())fail("Path produced no selection inside the canvas.");
+            return {selection:true,path:pathDetail(p,false)};
+        }
+        if(a.action==="mask"){
+            l=activate(locate(a.layerId));p.makeSelection(a.feather||0,true,SelectionType.REPLACE);
+            makeMask({source:"selection",invert:!!a.invert});return l;
+        }
+        l=doc.artLayers.add();
+        nameLayer(l,a,"Path - "+p.name);
+        try{
+            if(a.action==="fill"){
+                p.makeSelection(a.feather||0,true,SelectionType.REPLACE);
+                if(!selectionExists())fail("Path produced no fill inside the canvas.");
+                doc.selection.fill(color(a.color||"241A35"));
+                doc.selection.deselect();
+            }else{
+                oldTool=app.currentTool;
+                if(a.color){oldColor=app.foregroundColor;app.foregroundColor=color(a.color);}
+                p.strokePath(a.action==="brush"?ToolType.BRUSH:ToolType.PENCIL,!!a.simulatePressure);
+            }
+            p.deselect();
+        }finally{
+            try{if(oldTool&&app.currentTool!==oldTool)app.currentTool=oldTool;}
+            finally{if(oldColor)app.foregroundColor=oldColor;}
+        }
+        var b=bounds(l);
+        if(b[0]>=b[2]||b[1]>=b[3])fail("Native preset made an empty stroke. Choose a visible brush in Photoshop.");
+        return l;
+    }
+    function paintPixels(){
+        if(num(doc.width)!==a.canvasW||num(doc.height)!==a.canvasH)fail("Canvas dimensions changed. Check document before painting.");
+        var file=new File(a.inkFile),temp=null,layer=null,box=a.inkBounds,b,parent=parentFor(a);
+        if(!file.exists)fail("Missing temporary brush artwork.");
+        try{
+            temp=app.open(file);
+            if(temp.id===doc.id)fail("Unexpected brush document.");
+            layer=temp.activeLayer.duplicate(doc,ElementPlacement.PLACEATBEGINNING);
+        }finally{
+            if(temp&&temp.id!==doc.id)temp.close(SaveOptions.DONOTSAVECHANGES);
+            app.activeDocument=doc;
+        }
+        if(!layer)fail("Failed to transfer brush artwork.");
+        activate(layer);
+        b=bounds(layer);
+        if(b[2]<=b[0]||b[3]<=b[1])fail("Brush layer is empty.");
+        if(b[0]!==box[0]||b[1]!==box[1])layer.translate(px(box[0]-b[0]),px(box[1]-b[1]));
+        if(a.groupId)layer.move(parent,ElementPlacement.INSIDE);
+        return nameLayer(layer,a,"Brush strokes");
+    }
+    function edit(){
+        if(op==="pen"||op==="curve")return addPath();
+        if(op==="path_action")return drawPath();
+        if(op==="brush")return paintPixels();
+        if(op==="layer")return updateLayer();
+        if(op==="group")return groupLayers();
+        if(op==="transform")return transform();
+        if(op==="adjust")return adjust();
+        if(op==="style")return effect();
+        if(op==="mask"){var l=activate(locate(a.layerId));makeMask(a);return l;}
+        return itemLayer(op,a);
+    }
+    function historyEdit(){
+        if(op!=="mask" && selectionExists()&&(op==="adjust"||op==="gradient"||op==="shape"||op==="transform"||op==="place"||op==="brush"||(op==="path_action"&&a.action!=="selectPath")))
+            fail("Deselect the existing selection before this edit. Your selection is unchanged.");
+        var previous=doc.activeHistoryState,layer=null,caught=null;
+        var slot="mcp_edit_"+job.uid,step="PS MCP - "+op+" "+job.uid.substr(0,8);
+        if($.global[slot])fail("Busy. Retry the edit.");
+        $.global[slot]=function(){
+            try{layer=edit();}catch(e){caught=e;}
+        };
+        try{
+            doc.suspendHistory(step,"$.global['"+slot+"']()");
+            if(caught)throw caught;
+            if(!layer)fail("Photoshop did not complete the edit.");
+            var info=docInfo(doc);
+            if(op==="pen"||op==="curve"||(op==="path_action"&&(a.action==="selection"||a.action==="selectPath"))){info.path=layer.path;if(layer.selection)info.selection=true;}
+            else info.layer=layerInfo(layer,null);
+            info.historyStep=step;
+            return info;
+        }catch(e){
+            try{doc.activeHistoryState=previous;}
+            catch(rollback){fail("Could not roll back. Inspect your document before retrying. "+e);}
+            throw e;
+        }finally{delete $.global[slot];}
+    }
+    function undo(){
+        var current=doc.activeHistoryState,states=doc.historyStates,n=states.length;
+        if(n<2||!/^PS MCP - (?:[a-z]+|path_action) [a-f0-9]{8}$/.test(current.name)||states[n-1].name!==current.name)
+            fail("Latest step is not an immediately preceding MCP edit. Nothing was undone.");
+        doc.activeHistoryState=states[n-2];
+        var info=docInfo(doc);info.undone=current.name;return info;
+    }
+    function newFile(ext){
+        var file=new File(base+ext);
+        if(file.exists)fail("Output file exists. Refusing to overwrite.");
+        return file;
+    }
+    function pngOptions(){
+        var opts=new PNGSaveOptions();opts.interlaced=false;
+        try{opts.compression=6;}catch(ignore){}
+        return opts;
+    }
+    function psdOptions(){
+        var opts=new PhotoshopSaveOptions();opts.layers=true;opts.embedColorProfile=true;
+        return opts;
+    }
+    function output(formats){
+        var files={},i,ext,tmp=null,f,opts;
+        for(i=0;i<formats.length;i++){
+            ext=formats[i];f=newFile("."+ext);
+            if(ext==="psd")doc.saveAs(f,psdOptions(),true,Extension.LOWERCASE);
+            else{
+                try{
+                    tmp=doc.duplicate("MCP image export",false);
+                    if(ext==="jpg")tmp.flatten();
+                    if(tmp.mode!==DocumentMode.RGB)tmp.changeMode(ChangeMode.RGB);
+                    if(tmp.bitsPerChannel!==BitsPerChannelType.EIGHT)tmp.bitsPerChannel=BitsPerChannelType.EIGHT;
+                    if(ext==="png")opts=pngOptions();
+                    else{opts=new JPEGSaveOptions();opts.quality=value(a.quality,11);opts.embedColorProfile=true;}
+                    tmp.saveAs(f,opts,true,Extension.LOWERCASE);
+                }finally{
+                    if(tmp)tmp.close(SaveOptions.DONOTSAVECHANGES);
+                    tmp=null;app.activeDocument=doc;
+                }
+            }
+            if(!f.exists)fail("Photoshop did not produce the "+ext+" file.");
+            files[ext]=f.fsName;
+        }
+        return files;
+    }
+    function preview(){
+        var tmp=null,file=newFile("-preview.png"),limit=a.maxSide||960;
+        try{
+            tmp=doc.duplicate("MCP preview",true);
+            var w=num(tmp.width),h=num(tmp.height);
+            if(Math.max(w,h)>limit){
+                tmp.resizeImage(px(Math.max(1,Math.round(limit*w/Math.max(w,h)))),px(Math.max(1,Math.round(limit*h/Math.max(w,h)))),undefined,ResampleMethod.BICUBIC);
+            }
+            if(tmp.mode!==DocumentMode.RGB)tmp.changeMode(ChangeMode.RGB);
+            if(tmp.bitsPerChannel!==BitsPerChannelType.EIGHT)tmp.bitsPerChannel=BitsPerChannelType.EIGHT;
+            tmp.saveAs(file,pngOptions(),true,Extension.LOWERCASE);
+            if(!file.exists)fail("Preview did not save.");
+            return file.fsName;
+        }finally{
+            if(tmp)tmp.close(SaveOptions.DONOTSAVECHANGES);
+            app.activeDocument=doc;
+        }
+    }
+    function simple(){
+        var title=a.title||"Photoshop 2027",w=a.width||1080,h=a.height||1440,verify=null;
+        var f=newFile(".psd"),img=newFile(".png"),result;
+        try{
+            doc=app.documents.add(px(w),px(h),72,"Design",NewDocumentMode.RGB,DocumentFill.WHITE);
+            textLayer({name:"Title",text:title,x:w*0.08,y:h*0.52,size:Math.min(h/5,w*0.8/title.length),color:"1540AD"});
+            doc.saveAs(f,psdOptions());doc.saveAs(img,pngOptions(),true);
+            doc.close(SaveOptions.DONOTSAVECHANGES);doc=null;
+            verify=app.open(f);
+            if(verify.layers[0].kind!==LayerKind.TEXT||verify.layers[0].textItem.contents!==title)fail("Editable text verification failed.");
+            result={version:app.version,files:{psd:f.fsName,png:img.fsName},verifiedText:true};
+            return result;
+        }finally{
+            if(verify)verify.close(SaveOptions.DONOTSAVECHANGES);
+            if(doc)doc.close(SaveOptions.DONOTSAVECHANGES);
+            if(oldDoc)app.activeDocument=oldDoc;
+        }
+    }
+    function compose(){
+        doc=canvas(a);
+        var i,item,group=null,last=null,order=[],l,res;
+        for(i=0;i<a.items.length;i++){
+            item=a.items[i];
+            try{
+                if(item.group&&item.group!==last){group=doc.layerSets.add();group.name=item.group;}
+                if(item.group)item.groupId=group.id;
+                last=item.group||null;
+                l=itemLayer(item.kind,item);
+                order.push({name:l.name,layerId:l.id});
+            }catch(e){fail("Item "+(i+1)+" failed in new document "+doc.id+". Draft kept open. "+e);}
+        }
+        res=docInfo(doc);res.items=order;
+        if(a.save!==false)res.files=output(["psd","png"]);
+        res.preview=preview();
+        return res;
+    }
+    function perform(){
+        if(op==="status")return {version:app.version,documents:app.documents.length,documentId:oldDoc?oldDoc.id:null,service:job.version};
+        if(op==="document")return inspect(active());
+        if(op==="fonts")return fonts();
+        if(op==="create")return simple();
+        if(op==="canvas"){doc=canvas(a);return docInfo(doc);}
+        if(op==="copy")return duplicate();
+        if(op==="compose")return compose();
+        doc=active();
+        if(op==="paths")return pathList();
+        if(op==="export")return {documentId:doc.id,files:output(a.formats||["psd","png"])};
+        if(op==="preview")return {documentId:doc.id,preview:preview()};
+        if(op==="undo")return undo();
+        return historyEdit();
+    }
+    try{
+        if(app.documents.length)oldDoc=app.activeDocument;
+        if(op!=="status"&&op!=="fonts"&&op!=="document"){
+            app.displayDialogs=DialogModes.NO;
+            app.preferences.rulerUnits=Units.PIXELS;
+        }
+        return json({ok:true,result:perform()});
+    }catch(error){
+        return json({ok:false,error:String(error.message||error),line:error.line,operation:op});
+    }finally{
+        if(app.preferences.rulerUnits!==oldUnits)app.preferences.rulerUnits=oldUnits;
+        if(app.displayDialogs!==oldDialogs)app.displayDialogs=oldDialogs;
+    }
+})
